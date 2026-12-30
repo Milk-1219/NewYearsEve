@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 移动端适配：让页面宽度跟随设备，禁用自动缩放 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>新年倒计时</title>
+
+  <style>
+    /* ====================================================================
+       全局样式
+       ==================================================================== */
+    :root {
+      /* 主题配色变量：想换整体色调，改这里即可 */
+      --bg-1: #0a0a1f;              /* 深色渐变起点 */
+      --bg-2: #141033;              /* 深色渐变中点 */
+      --bg-3: #1f1147;              /* 深色渐变终点 */
+      --accent: #ffd76a;            /* 强调色（金色，用于数字/按钮高亮） */
+      --accent-2: #ff8fb1;          /* 次强调色（粉色） */
+      --glass-bg: rgba(255, 255, 255, 0.08);   /* 玻璃卡片底色 */
+      --glass-border: rgba(255, 255, 255, 0.16);/* 玻璃卡片描边 */
+      --text-main: #ffffff;
+      --text-sub: rgba(255, 255, 255, 0.72);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      /* 深色渐变背景 */
+      background: linear-gradient(160deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      overflow-x: hidden;
+      /* 页面加载动画：整体淡入 */
+      opacity: 0;
+      animation: pageFadeIn 1.2s ease forwards;
+      -webkit-tap-highlight-color: transparent; /* 去掉移动端点按高亮 */
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 页面淡入动画 */
+    @keyframes pageFadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    /* 两个 Canvas：星空在下，烟花在上，铺满全屏，位于内容之后 */
+    #starCanvas, #fireworkCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none; /* 让鼠标/触摸穿透，不挡住按钮 */
+    }
+    #starCanvas      { z-index: 0; }
+    #fireworkCanvas  { z-index: 1; }
+
+    /* 主内容容器，位于 Canvas 之上 */
+    .container {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 860px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+
+    /* ====================================================================
+       副标题
+       ==================================================================== */
+    .subtitle {
+      font-size: clamp(0.85rem, 2.4vw, 1rem);
+      color: var(--text-sub);
+      margin-bottom: 34px;
+      letter-spacing: 1px;
+    }
+    .subtitle b { color: var(--accent); font-weight: 600; }
+
+    /* ====================================================================
+       倒计时卡片（玻璃拟态）
+       ==================================================================== */
+    .countdown {
+      display: flex;
+      gap: clamp(8px, 2vw, 18px);
+      justify-content: center;
+      align-items: stretch;
+      flex-wrap: nowrap;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    /* 倒计时结束后的隐藏态 */
+    .countdown.hidden {
+      opacity: 0;
+      transform: scale(0.9);
+      pointer-events: none;
+      height: 0;
+      overflow: hidden;
+      margin: 0;
+    }
+
+    .card {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: 170px;
+      padding: 22px 8px 18px;
+      border-radius: 20px;
+      /* 玻璃拟态三要素：半透明底色 + 模糊 + 细描边 */
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px) saturate(140%);
+      -webkit-backdrop-filter: blur(14px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255,255,255,0.15);
+      /* 卡片入场动画：依次上浮 */
+      opacity: 0;
+      transform: translateY(28px);
+      animation: cardIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    /* 四张卡片错峰入场，更有层次感 */
+    .card:nth-child(1) { animation-delay: 0.15s; }
+    .card:nth-child(2) { animation-delay: 0.30s; }
+    .card:nth-child(3) { animation-delay: 0.45s; }
+    .card:nth-child(4) { animation-delay: 0.60s; }
+
+    @keyframes cardIn {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 数字 */
+    .number {
+      display: block;
+      font-size: clamp(2.4rem, 9vw, 4.4rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums; /* 等宽数字，避免跳动 */
+      line-height: 1.1;
+      color: #fff;
+      text-shadow: 0 0 24px rgba(255, 215, 106, 0.35);
+      transition: color 0.3s ease;
+    }
+
+    /* 数字变化时触发的轻弹动画（由 JS 重新挂载 .tick 触发） */
+    .number.tick {
+      animation: tickPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes tickPop {
+      0%   { transform: translateY(8px) scale(0.86); opacity: 0.3; }
+      60%  { transform: translateY(-2px) scale(1.04); opacity: 1; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    /* 单位标签 */
+    .label {
+      display: block;
+      margin-top: 8px;
+      font-size: clamp(0.72rem, 2vw, 0.9rem);
+      letter-spacing: 2px;
+      color: var(--text-sub);
+    }
+
+    /* 卡片之间的冒号分隔符（可选，这里用间隔即可，保持简洁） */
+    .colon {
+      align-self: center;
+      font-size: clamp(1.6rem, 5vw, 2.4rem);
+      color: rgba(255,255,255,0.4);
+      animation: blink 1s ease infinite;
+    }
+    @keyframes blink { 50% { opacity: 0.2; } }
+
+    /* ====================================================================
+       祝福语
+       ==================================================================== */
+    .blessing {
+      margin-top: 40px;
+      /* 衬线/楷体字体，更显诗意与氛围 */
+      font-family: "STKaiti", "KaiTi", "楷体", "FangSong", "仿宋", "Noto Serif SC", "Songti SC", serif;
+      font-size: clamp(1.3rem, 4.6vw, 1.9rem);
+      font-weight: 600;
+      letter-spacing: 0.16em; /* 加宽字距，更有呼吸感 */
+      /* 金色渐变文字 */
+      background: linear-gradient(180deg, #fff7e0 0%, var(--accent) 48%, #ff9e7a 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+      /* 柔和的金色光晕，营造发光氛围 */
+      filter: drop-shadow(0 0 8px rgba(255, 215, 106, 0.55)) drop-shadow(0 0 24px rgba(255, 150, 120, 0.35));
+      min-height: 2.2em;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .blessing.switching {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+
+    /* ====================================================================
+       按钮
+       ==================================================================== */
+    .buttons {
+      margin-top: 26px;
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      cursor: pointer;
+      border: none;
+      padding: 13px 26px;
+      font-size: 1rem;
+      letter-spacing: 1px;
+      border-radius: 999px;
+      font-family: inherit;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+      user-select: none;
+    }
+    .btn:active { transform: scale(0.94); }
+
+    .btn-celebrate {
+      color: #2b1a00;
+      font-weight: 600;
+      background: linear-gradient(90deg, var(--accent), #ffb45e);
+      box-shadow: 0 8px 24px rgba(255, 180, 94, 0.4);
+    }
+    .btn-celebrate:hover { box-shadow: 0 10px 30px rgba(255, 180, 94, 0.6); }
+
+    .btn-blessing {
+      color: var(--text-main);
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+    }
+    .btn-blessing:hover { background: rgba(255,255,255,0.16); }
+
+    /* “换一句祝福”按钮默认隐藏，进入庆祝状态后才显示 */
+    #blessingBtn { display: none; }
+    .container.celebrating #blessingBtn { display: inline-block; }
+    .container.celebrating #celebrateBtn { display: none; }
+    /* 进入庆祝后隐藏副标题与普通祝福语，让页面更聚焦 */
+    .container.celebrating .subtitle { display: none; }
+    .container.celebrating .blessing { display: none; }
+
+    /* ====================================================================
+       新年快乐庆祝区（倒计时结束后显示）
+       ==================================================================== */
+    .celebration {
+      display: none;
+      margin-top: 10px;
+    }
+    .celebration.show {
+      display: block;
+      animation: celebrateIn 1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes celebrateIn {
+      0%   { opacity: 0; transform: scale(0.7); }
+      60%  { opacity: 1; transform: scale(1.06); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .celebration h2 {
+      font-size: clamp(2.4rem, 9vw, 4.6rem);
+      font-weight: 800;
+      background: linear-gradient(90deg, var(--accent), #ff6b9d, var(--accent));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: glowPulse 2s ease-in-out infinite;
+    }
+    @keyframes glowPulse {
+      0%, 100% { filter: drop-shadow(0 0 10px rgba(255,215,106,0.3)); }
+      50%      { filter: drop-shadow(0 0 26px rgba(255,107,157,0.6)); }
+    }
+    .celebration p {
+      margin-top: 20px;
+      /* 与主标题协调的衬线/楷体，庆祝氛围更浓 */
+      font-family: "STKaiti", "KaiTi", "楷体", "FangSong", "仿宋", "Noto Serif SC", "Songti SC", serif;
+      font-size: clamp(1.5rem, 5.4vw, 2.2rem);
+      font-weight: 600;
+      line-height: 1.8;          /* 预留多行时的舒适行距 */
+      letter-spacing: 0.12em;    /* 加宽字距，提升排版质感 */
+      /* 暖金色渐变文字，对比更醒目 */
+      background: linear-gradient(180deg, #fff6e0 0%, #ffd76a 55%, #ffab76 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      color: transparent;
+      /* 柔和光晕 + 底部微投影，增强层次与可读性 */
+      filter: drop-shadow(0 0 10px rgba(255, 200, 120, 0.45)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.30));
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .celebration p.switching {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+
+    /* ====================================================================
+       移动端适配
+       ==================================================================== */
+    @media (max-width: 520px) {
+      .card { padding: 16px 4px 14px; border-radius: 16px; }
+      .label { letter-spacing: 1px; }
+      .btn { padding: 12px 20px; font-size: 0.92rem; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- 星空层 -->
+  <canvas id="starCanvas"></canvas>
+  <!-- 烟花层 -->
+  <canvas id="fireworkCanvas"></canvas>
+
+  <main class="container">
+    <!-- ============ 副标题（想改文字，直接改下面 p 里的文字） ============ -->
+    <p class="subtitle">距离 <b id="targetYearText">2027</b> 年 1 月 1 日 00:00:00 还有</p>
+
+    <!-- ============ 倒计时主体 ============ -->
+    <section class="countdown" id="countdown">
+      <div class="card">
+        <span class="number" id="days">00</span>
+        <span class="label">天</span>
+      </div>
+      <div class="card">
+        <span class="number" id="hours">00</span>
+        <span class="label">小时</span>
+      </div>
+      <div class="card">
+        <span class="number" id="minutes">00</span>
+        <span class="label">分钟</span>
+      </div>
+      <div class="card">
+        <span class="number" id="seconds">00</span>
+        <span class="label">秒</span>
+      </div>
+    </section>
+
+    <!-- ============ 祝福语（想换文案，改 JS 里的 BLESSINGS 数组） ============ -->
+    <p class="blessing" id="blessing">愿新年，胜旧年。</p>
+
+    <!-- ============ 倒计时结束后的庆祝区 ============ -->
+    <section class="celebration" id="celebration">
+      <h2>🎉 新年快乐 🎉</h2>
+      <p id="celebrationBlessing">愿新的一年，万事顺遂，平安喜乐。</p>
+    </section>
+
+    <!-- ============ 交互按钮 ============ -->
+    <div class="buttons">
+      <button class="btn btn-celebrate" id="celebrateBtn">🎉 提前庆祝</button>
+      <button class="btn btn-blessing" id="blessingBtn">🔄 换一句祝福</button>
+    </div>
+  </main>
+
+  <script>
+    /* ==================================================================
+     * 配置区 —— 大多数自定义都集中在这里，方便修改
+     * ================================================================== */
+    const CONFIG = {
+      // 目标年份：null 表示“自动 = 明年”；想固定某一年，改成具体数字，如 2028
+      targetYear: null,
+
+      // 烟花总开关：改成 false 可彻底关闭所有烟花（自动 + 按钮都不再放）
+      enableFireworks: true,
+
+      // 是否自动燃放烟花（倒计时进行中也偶尔放一朵，更有氛围）
+      autoFireworks: true,
+
+      // 自动烟花的发射间隔（毫秒），数值越小越密集、越热闹
+      fireworkInterval: 700,
+
+      // 单次自动发射的烟花枚数范围 [最少, 最多]，让多枚同时绽放
+      autoBurstCount: [2, 3],
+
+      // 单个烟花爆炸的粒子数量（适量即可，避免卡顿）
+      particlesPerBurst: 80,
+
+      // 同时存在的粒子数上限（防止手机端卡顿）
+      maxParticles: 650,
+    };
+
+    /* ==================================================================
+     * 祝福语文案池 —— 点击“换一句祝福”时从这里随机抽取
+     * 想增加/删除祝福语，直接改这个数组即可
+     * ================================================================== */
+    const BLESSINGS = [
+      '愿新年，胜旧年。',
+      '万事顺遂，平安喜乐。',
+      '所念皆如愿，所行皆坦途。',
+      '愿你眼里有光，心中有爱。',
+      '旧愿皆已偿，来年有新光。',
+      '岁岁常欢愉，年年皆胜意。',
+      '保持热爱，奔赴山海。',
+      '愿所有的遗憾，都是来年惊喜的铺垫。',
+    ];
+
+    /* ==================================================================
+     * 一、倒计时逻辑
+     * ================================================================== */
+    const daysEl    = document.getElementById('days');
+    const hoursEl   = document.getElementById('hours');
+    const minutesEl = document.getElementById('minutes');
+    const secondsEl = document.getElementById('seconds');
+    const countdownEl = document.getElementById('countdown');
+    const celebrationEl = document.getElementById('celebration');
+    const celebrationBlessingEl = document.getElementById('celebrationBlessing');
+    const targetYearTextEl = document.getElementById('targetYearText');
+
+    // 计算目标时间：目标年份的 1 月 1 日 00:00:00
+    function getTargetTime() {
+      const year = CONFIG.targetYear || (new Date().getFullYear() + 1);
+      return new Date(year, 0, 1, 0, 0, 0);
+    }
+
+    // 把目标年份显示到副标题里
+    targetYearTextEl.textContent = getTargetTime().getFullYear();
+
+    // 计算剩余的天/时/分/秒
+    function getRemaining() {
+      const diff = getTargetTime() - new Date();
+      if (diff <= 0) return { done: true };
+      return {
+        done: false,
+        days:    Math.floor(diff / 86400000),
+        hours:   Math.floor((diff % 86400000) / 3600000),
+        minutes: Math.floor((diff % 3600000) / 60000),
+        seconds: Math.floor((diff % 60000) / 1000),
+      };
+    }
+
+    // 更新某个数字元素；只有数值变化时才触发弹跳动画
+    function updateNumber(el, value) {
+      const text = String(value).padStart(2, '0'); // 不足两位补 0，如 5 -> "05"
+      if (el.textContent !== text) {
+        el.textContent = text;
+        // 重新触发 CSS 动画：先移除类，强制回流后再加上
+        el.classList.remove('tick');
+        void el.offsetWidth;
+        el.classList.add('tick');
+      }
+    }
+
+    let finished = false; // 是否已进入庆祝状态
+
+    // 进入庆祝状态：隐藏倒计时、显示“新年快乐”、自动放烟花。
+    // 无论是倒计时自然结束，还是点击“提前庆祝”按钮，都会走这里。
+    function enterCelebration() {
+      if (finished) return; // 只触发一次
+      finished = true;
+      document.querySelector('.container').classList.add('celebrating');
+      countdownEl.classList.add('hidden');
+      celebrationEl.classList.add('show');
+      celebrationBlessingEl.textContent =
+        BLESSINGS[Math.floor(Math.random() * BLESSINGS.length)];
+      if (CONFIG.enableFireworks) {
+        // 连放一波烟花庆祝
+        for (let i = 0; i < 6; i++) {
+          setTimeout(() => launchFirework(), i * 380);
+        }
+      }
+    }
+
+    function tick() {
+      const r = getRemaining();
+      if (r.done) {
+        enterCelebration();
+        return;
+      }
+      updateNumber(daysEl, r.days);
+      updateNumber(hoursEl, r.hours);
+      updateNumber(minutesEl, r.minutes);
+      updateNumber(secondsEl, r.seconds);
+    }
+
+    // 立即执行一次，避免首屏空白
+    tick();
+    // 每秒刷新一次
+    setInterval(tick, 1000);
+
+    /* ==================================================================
+     * 二、祝福语切换
+     * ================================================================== */
+    const blessingBtn = document.getElementById('blessingBtn');
+    let lastBlessingIndex = -1;
+
+    // 切换庆祝区的祝福文案（进入庆祝状态后，“换一句祝福”按钮才可见）
+    function switchBlessing() {
+      let idx;
+      // 避免连续两次抽到同一条
+      do {
+        idx = Math.floor(Math.random() * BLESSINGS.length);
+      } while (idx === lastBlessingIndex && BLESSINGS.length > 1);
+      lastBlessingIndex = idx;
+
+      // 淡出 -> 换文字 -> 淡入
+      celebrationBlessingEl.classList.add('switching');
+      setTimeout(() => {
+        celebrationBlessingEl.textContent = BLESSINGS[idx];
+        celebrationBlessingEl.classList.remove('switching');
+      }, 350);
+    }
+
+    blessingBtn.addEventListener('click', switchBlessing);
+
+    /* ==================================================================
+     * 三、星空背景（Canvas）
+     * ================================================================== */
+    const starCanvas = document.getElementById('starCanvas');
+    const starCtx = starCanvas.getContext('2d');
+    let stars = [];
+
+    function resizeStarCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2); // DPR 封顶 2，兼顾清晰与性能
+      starCanvas.width = window.innerWidth * dpr;
+      starCanvas.height = window.innerHeight * dpr;
+      starCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      initStars();
+    }
+
+    // 生成随机星星
+    function initStars() {
+      const count = Math.min(180, Math.floor(window.innerWidth / 6));
+      stars = [];
+      for (let i = 0; i < count; i++) {
+        stars.push({
+          x: Math.random() * window.innerWidth,
+          y: Math.random() * window.innerHeight,
+          r: Math.random() * 1.6 + 0.3,
+          alpha: Math.random(),
+          speed: Math.random() * 0.02 + 0.005, // 闪烁速度
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+    }
+
+    // 每帧绘制：星星微微闪烁
+    function drawStars() {
+      starCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      for (const s of stars) {
+        s.phase += s.speed;
+        const a = s.alpha * (0.5 + 0.5 * Math.sin(s.phase));
+        starCtx.globalAlpha = a;
+        starCtx.fillStyle = '#ffffff';
+        starCtx.beginPath();
+        starCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        starCtx.fill();
+      }
+      starCtx.globalAlpha = 1;
+    }
+
+    /* ==================================================================
+     * 四、烟花效果（Canvas）
+     * ================================================================== */
+    const fireworkCanvas = document.getElementById('fireworkCanvas');
+    const fwCtx = fireworkCanvas.getContext('2d');
+
+    let particles = [];      // 所有活跃粒子
+    let rockets = [];        // 上升中的烟花弹
+
+    // 烟花调色板
+    const PALETTE = [
+      '#ffd76a', '#ff8fb1', '#7bd0ff', '#a78bfa',
+      '#4ade80', '#ff9e6b', '#ff6b9d', '#e879f9',
+    ];
+
+    function resizeFireworkCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      fireworkCanvas.width = window.innerWidth * dpr;
+      fireworkCanvas.height = window.innerHeight * dpr;
+      fwCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // 从屏幕底部随机位置发射一枚烟花弹
+    function launchFirework() {
+      if (!CONFIG.enableFireworks) return;
+      const x = Math.random() * window.innerWidth * 0.8 + window.innerWidth * 0.1;
+      const targetY = window.innerHeight * (0.12 + Math.random() * 0.38); // 爆炸高度偏上，避免遮挡中部提示词
+      rockets.push({
+        x, y: window.innerHeight + 10,
+        targetY,
+        speed: 6 + Math.random() * 3,
+        color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+      });
+    }
+
+    // 在指定位置爆炸，产生一圈粒子
+    function explode(x, y, color) {
+      const count = CONFIG.particlesPerBurst;
+      const baseAngle = Math.random() * Math.PI * 2; // 随机起始角度，形状更自然
+      for (let i = 0; i < count; i++) {
+        if (particles.length >= CONFIG.maxParticles) break; // 粒子数封顶，防卡顿
+        const angle = baseAngle + (i / count) * Math.PI * 2;
+        const speed = Math.random() * 4.5 + 1.5;
+        const life = 50 + Math.random() * 40;
+        // 小概率混入金色，让烟花更有层次
+        const c = Math.random() < 0.25 ? '#ffd76a' : color;
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life, maxLife: life,
+          color: c,
+          size: Math.random() * 2.2 + 1,
+        });
+      }
+    }
+
+    // 每帧更新并绘制烟花
+    function drawFireworks() {
+      fwCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+      // 更新烟花弹：上升，到顶后爆炸
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.y -= r.speed;
+        // 画烟花弹本体（一个小亮点）+ 尾迹
+        fwCtx.globalAlpha = 1;
+        fwCtx.fillStyle = '#ffffff';
+        fwCtx.beginPath();
+        fwCtx.arc(r.x, r.y, 2.2, 0, Math.PI * 2);
+        fwCtx.fill();
+        fwCtx.globalAlpha = 0.4;
+        fwCtx.fillStyle = r.color;
+        fwCtx.beginPath();
+        fwCtx.arc(r.x, r.y + 6, 1.6, 0, Math.PI * 2);
+        fwCtx.fill();
+
+        if (r.y <= r.targetY) {
+          explode(r.x, r.y, r.color);
+          rockets.splice(i, 1);
+        }
+      }
+
+      // 更新粒子：受重力下落，逐渐消失
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.045;       // 重力
+        p.vx *= 0.985;       // 空气阻力
+        p.vy *= 0.985;
+        p.life -= 1;
+
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        const alpha = Math.max(0, p.life / p.maxLife);
+        fwCtx.globalAlpha = alpha;
+        fwCtx.fillStyle = p.color;
+        fwCtx.beginPath();
+        fwCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        fwCtx.fill();
+      }
+      fwCtx.globalAlpha = 1;
+    }
+
+    /* ==================================================================
+     * 五、主渲染循环
+     * ================================================================== */
+    function renderLoop() {
+      drawStars();
+      if (CONFIG.enableFireworks) drawFireworks();
+      requestAnimationFrame(renderLoop);
+    }
+
+    /* ==================================================================
+     * 六、事件绑定 & 初始化
+     * ================================================================== */
+    // “提前庆祝”按钮：点击立即进入庆祝状态并自动播放烟花
+    document.getElementById('celebrateBtn').addEventListener('click', enterCelebration);
+
+    // 窗口大小变化时重设 Canvas 尺寸
+    window.addEventListener('resize', () => {
+      resizeStarCanvas();
+      resizeFireworkCanvas();
+    });
+
+    // 自动烟花：持续循环、较高频率发射，不自动停止。
+    // 每个 interval 发射一批（2~3 枚错峰绽放），营造不间断且热闹的视觉效果。
+    if (CONFIG.enableFireworks && CONFIG.autoFireworks) {
+      setInterval(() => {
+        const [min, max] = CONFIG.autoBurstCount;
+        const count = min + Math.floor(Math.random() * (max - min + 1));
+        for (let i = 0; i < count; i++) {
+          setTimeout(launchFirework, i * 140); // 错峰发射，形成同时绽放
+        }
+      }, CONFIG.fireworkInterval);
+    }
+
+    // 初始化 Canvas 并启动渲染循环
+    resizeStarCanvas();
+    resizeFireworkCanvas();
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
